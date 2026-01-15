@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Office Decision Tool</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: system-ui, sans-serif; line-height: 1.5; background: #f5f5f5; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        h1 { font-size: 1.4rem; margin-bottom: 20px; color: #1a365d; }
+        .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .q-label { font-weight: 600; margin-bottom: 12px; }
+        .q-hint { font-size: 0.85rem; color: #666; margin-bottom: 12px; }
+        .options { display: flex; flex-direction: column; gap: 8px; }
+        .opt { padding: 10px 14px; border: 2px solid #e0e0e0; border-radius: 6px; cursor: pointer; }
+        .opt:hover { border-color: #2b6cb0; }
+        .opt.sel { border-color: #2b6cb0; background: #ebf8ff; }
+        button { padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+        .btn-next { background: #2b6cb0; color: white; width: 100%; margin-top: 16px; }
+        .btn-next:disabled { background: #ccc; cursor: not-allowed; }
+        .btn-restart { background: #e0e0e0; color: #333; width: 100%; margin-top: 16px; }
+        .result-box { background: #ebf8ff; border-left: 4px solid #2b6cb0; padding: 16px; margin-bottom: 16px; }
+        .result-box h2 { color: #1a365d; margin-bottom: 8px; }
+        .hidden { display: none; }
+        ul { padding-left: 20px; margin: 12px 0; }
+        li { margin-bottom: 6px; }
+        .note { font-size: 0.85rem; color: #666; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e0e0e0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Family Office Decision Tool</h1>
+    <div id="quiz"></div>
+    <div id="result" class="hidden"></div>
+</div>
+
+<script>
+const Qs = [
+    { id: 'aum', q: 'What are your investable assets?', hint: 'Liquid investments, excluding primary residence and operating business.',
+      opts: [
+        { v: 1, t: 'Under $100 million' },
+        { v: 2, t: '$100 – $200 million' },
+        { v: 3, t: '$200 – $500 million' },
+        { v: 4, t: 'Over $500 million' }
+      ]},
+    { id: 'privacy', q: 'How important is privacy and direct control?', hint: 'Complete confidentiality, final say on all decisions.',
+      opts: [
+        { v: 1, t: 'Not very – happy to delegate' },
+        { v: 2, t: 'Somewhat important' },
+        { v: 3, t: 'Very important – need full control' }
+      ]},
+    { id: 'governance', q: 'Can your family actively oversee a wealth organization?', hint: 'Regular meetings, staff management, performance monitoring.',
+      opts: [
+        { v: 1, t: 'No – prefer to remain passive' },
+        { v: 2, t: 'Limited capacity' },
+        { v: 3, t: 'Yes – can commit time and attention' }
+      ]},
+    { id: 'complexity', q: 'How complex are your wealth management needs?', hint: 'Multi-jurisdiction tax, succession planning, philanthropy, family services.',
+      opts: [
+        { v: 1, t: 'Simple – mainly investment management' },
+        { v: 2, t: 'Moderate complexity' },
+        { v: 3, t: 'Highly complex – many integrated needs' }
+      ]}
+];
+
+let idx = 0, ans = {};
+
+function render() {
+    const q = Qs[idx];
+    document.getElementById('quiz').innerHTML = `
+        <div class="card">
+            <div class="q-label">${idx+1}. ${q.q}</div>
+            <div class="q-hint">${q.hint}</div>
+            <div class="options">
+                ${q.opts.map(o => `<div class="opt ${ans[q.id]===o.v?'sel':''}" onclick="pick('${q.id}',${o.v})">${o.t}</div>`).join('')}
+            </div>
+        </div>
+        <button class="btn-next" onclick="next()" ${!ans[q.id]?'disabled':''}>
+            ${idx === Qs.length-1 ? 'See Result' : 'Next'}
+        </button>
+    `;
+}
+
+function pick(id, v) { ans[id] = v; render(); }
+
+function next() {
+    if (idx < Qs.length - 1) { idx++; render(); }
+    else { showResult(); }
+}
+
+function showResult() {
+    document.getElementById('quiz').classList.add('hidden');
+
+    // Chapter 2 decision logic:
+    // $200M+: privacy needs + governance capacity → SFO
+    //         passive (no governance) → MFO
+    //         governance but low privacy → Hybrid
+    // $100-200M: high privacy + high governance → SFO (marginal)
+    //            moderate → Hybrid
+    //            else → MFO
+    // <$100M: complex needs → MFO
+    //         simple needs → VFO
+
+    let rec, why = [];
+    const {aum, privacy, governance, complexity} = ans;
+
+    if (aum >= 3) { // $200M+
+        if (governance >= 2 && privacy >= 2) {
+            rec = 'SFO';
+            why.push('AUM exceeds SFO breakeven threshold (~$150-200M)');
+            why.push('Privacy/control preferences suit dedicated structure');
+            if (governance === 3) why.push('Governance capacity supports oversight');
+        } else if (governance === 1) {
+            rec = 'MFO';
+            why.push('AUM supports SFO economics, but limited governance capacity');
+            why.push('MFO provides professional management without oversight burden');
+        } else {
+            rec = 'Hybrid';
+            why.push('AUM supports SFO but moderate needs suggest selective approach');
+            why.push('Consider internal investment team + outsourced operations');
+        }
+    } else if (aum === 2) { // $100-200M
+        if (privacy === 3 && governance === 3) {
+            rec = 'SFO';
+            why.push('At threshold AUM – SFO viable with discipline');
+            why.push('Strong privacy needs justify potential cost premium');
+            why.push('High governance capacity mitigates scale concerns');
+        } else if (governance >= 2 && (privacy >= 2 || complexity >= 2)) {
+            rec = 'Hybrid';
+            why.push('AUM at lower bound of SFO viability');
+            why.push('Hybrid balances cost efficiency with customization');
+        } else {
+            rec = 'MFO';
+            why.push('AUM below optimal SFO threshold');
+            why.push('MFO offers institutional capabilities at better economics');
+        }
+    } else { // <$100M
+        if (complexity === 3) {
+            rec = 'MFO';
+            why.push('Complex needs warrant institutional platform');
+            why.push('MFO spreads fixed costs across families');
+        } else {
+            rec = 'VFO';
+            why.push('AUM below typical MFO minimums');
+            why.push('VFO coordinates specialists without institutional overhead');
+            why.push('Designate a "quarterback" to ensure advisor coordination');
+        }
+    }
+
+    const descs = {
+        SFO: 'Build a dedicated organization serving your family exclusively.',
+        MFO: 'Join a platform serving multiple families with shared infrastructure.',
+        VFO: 'Coordinate independent specialists (advisor, accountant, attorney).',
+        Hybrid: 'Combine elements – e.g., internal investment team with outsourced operations.'
+    };
+
+    const steps = {
+        SFO: ['Define scope and functions to internalize', 'Develop CIO hiring plan', 'Consult legal/tax on structure', 'Budget for 12-18 month ramp-up'],
+        MFO: ['Identify 3-5 MFOs in your region/AUM range', 'Assess cultural fit beyond sales pitch', 'Clarify fees and exit terms', 'Check references'],
+        VFO: ['Identify your coordinator/"quarterback"', 'Audit existing advisor relationships', 'Establish communication protocols', 'Create consolidated reporting'],
+        Hybrid: ['Define which functions internal vs. external', 'Avoid paying twice for same capability', 'Plan evolution path as needs change']
+    };
+
+    document.getElementById('result').innerHTML = `
+        <div class="result-box">
+            <h2>Recommendation: ${rec}</h2>
+            <p>${descs[rec]}</p>
+        </div>
+        <div class="card">
+            <div class="q-label">Why this recommendation</div>
+            <ul>${why.map(w => `<li>${w}</li>`).join('')}</ul>
+        </div>
+        <div class="card">
+            <div class="q-label">Next steps</div>
+            <ul>${steps[rec].map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+        <div class="note">
+            <strong>Disclaimer:</strong> Educational tool only. Consult professional advisors for your specific situation.
+        </div>
+        <button class="btn-restart" onclick="restart()">Start Over</button>
+    `;
+    document.getElementById('result').classList.remove('hidden');
+}
+
+function restart() {
+    idx = 0; ans = {};
+    document.getElementById('result').classList.add('hidden');
+    document.getElementById('quiz').classList.remove('hidden');
+    render();
+}
+
+render();
+</script>
+</body>
+</html>
